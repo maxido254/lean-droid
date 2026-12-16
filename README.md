@@ -10,9 +10,7 @@ the emulator's ARM-to-x86 translation runs games that only ship ARM libraries.
 LeanDroid adds the window, presets, health check, setup, APK installs, Play Store
 shortcuts, and the inspector.
 
-`LeanDroid.exe` is a real compiled program. It does not wrap a PowerShell script,
-and it does not need Python. `apkinspect.exe` in the download is the same program
-under another name.
+`LeanDroid.exe` is a Windows app. Double-click it. No console, no PowerShell, no command line.
 
 ## Window
 
@@ -28,26 +26,10 @@ Sign in to the Play Store inside the emulator window after the first Run, then i
    (or from the latest successful **Build** run in Actions) and unzip it.
 2. Turn on virtualization in BIOS (SVM / VT-x) and enable **Windows Hypervisor Platform**
    in Windows Features.
-3. Run `LeanDroid.exe`. The window opens. Pick **Doctor**, then **Setup**, then **Run**.
-4. Sign in to the Play Store inside the emulator and install games. Use **Open Play Store** if the store is not in front.
+3. Double-click `LeanDroid.exe`. A window opens. Click **Doctor**, then **Setup**, then **Run**.
+4. Sign in to the Play Store in the Android window. Use **Open Play Store** if you need it in front.
 
-Double-clicking the exe opens the window. From a terminal the same exe stays a command:
-
-```
-LeanDroid.exe doctor
-LeanDroid.exe setup
-LeanDroid.exe run --preset auto        # Lean | Balanced | Gaming | Auto
-LeanDroid.exe install game.apk
-LeanDroid.exe inspect --package com.studio.game
-LeanDroid.exe inspect game.apk --json
-LeanDroid.exe stop
-LeanDroid.exe wipe
-```
-
-The old flags still work: `-Action Run -Preset Gaming`, `-ApkPath`, `-Package`.
-
-Dropping an `.apk` onto `LeanDroid.exe` installs it. `apkinspect.exe game.apk`
-prints the same report as `LeanDroid.exe inspect`.
+The Android screen is Google's emulator window, started by this app with no console. Files, Play Store, install, and wipe are buttons in LeanDroid.
 
 ## What the inspector reports
 
@@ -55,8 +37,7 @@ Engine (Unity, Unreal, Godot, Cocos, libGDX, …), CPU architectures, graphics a
 audio APIs (Vulkan, OpenGL ES, AAudio, …), and dependencies such as Play Services
 or Play Integrity. It also says what a translation layer would need for that game.
 
-`inspect --package` pulls the APKs from the running emulator. You can also pass
-APK files directly, including split APKs.
+`inspect` is inside the app log after you install a game. There is no separate console tool.
 
 ## Build
 
@@ -68,7 +49,7 @@ Locally, with [Go](https://go.dev/dl/) 1.23 or newer:
 
 ```
 go test ./...
-go build -trimpath -ldflags "-s -w -X github.com/maxido254/lean-droid/internal/app.Version=1.0.0" -o LeanDroid.exe ./cmd/leandroid
+go build -trimpath -ldflags "-s -w -H windowsgui -X github.com/maxido254/lean-droid/internal/app.Version=1.0.0" -o LeanDroid.exe ./cmd/leandroid
 ```
 
 There are no third-party modules. The Windows build is a single static exe.

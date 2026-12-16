@@ -404,7 +404,11 @@ func safeJoin(dest, name string) (string, error) {
 func runBatch(out io.Writer, in io.Reader, env []string, bat string, args ...string) error {
 	exe := cmdExe()
 	cmd := exec.Command(exe)
-	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: BatchCommandLine(exe, bat, args)}
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		CmdLine:       BatchCommandLine(exe, bat, args),
+		HideWindow:    true,
+		CreationFlags: 0x08000000,
+	}
 	cmd.Stdin = in
 	cmd.Stdout = out
 	cmd.Stderr = out
@@ -494,7 +498,8 @@ func startDetached(exe string, args []string, env []string) error {
 	cmd := exec.Command(exe, args...)
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: createNewConsole | createNewProcessGroup,
+		HideWindow:    true,
+		CreationFlags: 0x08000000 | createNewProcessGroup,
 	}
 	if err := cmd.Start(); err != nil {
 		return err

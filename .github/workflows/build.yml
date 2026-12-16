@@ -34,9 +34,8 @@ jobs:
         run: |
           $ver = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
           New-Item -ItemType Directory -Force dist | Out-Null
-          go build -trimpath -ldflags "-s -w -X github.com/maxido254/lean-droid/internal/app.Version=$ver" -o dist\LeanDroid.exe .\cmd\leandroid
+          go build -trimpath -ldflags "-s -w -H windowsgui -X github.com/maxido254/lean-droid/internal/app.Version=$ver" -o dist\LeanDroid.exe .\cmd\leandroid
           if (-not (Test-Path dist\LeanDroid.exe)) { throw "LeanDroid.exe build failed" }
-          Copy-Item dist\LeanDroid.exe dist\apkinspect.exe
           Copy-Item README.md, LICENSE dist\
           Compress-Archive -Path dist\* -DestinationPath LeanDroid-win64.zip
 

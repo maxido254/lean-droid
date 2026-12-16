@@ -96,7 +96,6 @@ var (
 	procMoveWindow       = user32.NewProc("MoveWindow")
 	procSetWindowTextW   = user32.NewProc("SetWindowTextW")
 	procGetWindowTextW   = user32.NewProc("GetWindowTextW")
-	procFreeConsole      = kernel32.NewProc("FreeConsole")
 	procGetOpenFileNameW = comdlg32.NewProc("GetOpenFileNameW")
 	procGetSaveFileNameW = comdlg32.NewProc("GetSaveFileNameW")
 )
@@ -155,7 +154,6 @@ var (
 )
 
 func launchGUI() int {
-	procFreeConsole.Call()
 	class, _ := syscall.UTF16PtrFromString("LeanDroidWindow")
 	title, _ := syscall.UTF16PtrFromString("LeanDroid")
 	wc := wndClassEx{

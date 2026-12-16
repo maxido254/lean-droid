@@ -25,6 +25,9 @@ func Main(args []string, in io.Reader, out, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "\nError: %s\n", err)
 		return 1
 	}
+	if runtime.GOOS == "windows" && !isInspectBin(args[0]) && opt.Action != "help" && opt.Action != "version" && opt.Action != "inspect" {
+		return launchGUI()
+	}
 	switch opt.Action {
 	case "help":
 		fmt.Fprint(out, Help())
