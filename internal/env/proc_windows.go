@@ -11,7 +11,9 @@ import (
 
 func toolCommand(ctx context.Context, program string, args []string) (*exec.Cmd, error) {
 	if !strings.HasSuffix(strings.ToLower(program), ".bat") {
-		return exec.CommandContext(ctx, program, args...), nil
+		cmd := exec.CommandContext(ctx, program, args...)
+		hideWindow(cmd)
+		return cmd, nil
 	}
 	line, err := CmdLine(program, args)
 	if err != nil {
@@ -19,13 +21,27 @@ func toolCommand(ctx context.Context, program string, args []string) (*exec.Cmd,
 	}
 	cmd := exec.CommandContext(ctx, "cmd.exe")
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: line}
+	hideWindow(cmd)
 	return cmd, nil
+}
+
+const createNoWindow = 0x08000000
+
+// hideWindow stops console programs (adb, java, cmd) from flashing a console
+// window. Needed because LeanDroid frees its own console when it opens the GUI,
+// and Windows then gives every console child a brand-new visible window.
+func hideWindow(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.HideWindow = true
+	cmd.SysProcAttr.CreationFlags |= createNoWindow
 }
 
 // detach makes the child survive this console being closed.
 func detach(cmd *exec.Cmd) {
-	const detachedProcess = 0x00000008
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: detachedProcess | syscall.CREATE_NEW_PROCESS_GROUP,
+		HideWindow:    true,
+		CreationFlags: createNoWindow | syscall.CREATE_NEW_PROCESS_GROUP,
 	}
 }

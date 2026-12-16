@@ -58,6 +58,7 @@ func baseName(p string) string {
 // Output runs a command and returns combined stdout+stderr.
 func Output(ctx context.Context, environ []string, program string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, program, args...)
+	hideWindow(cmd)
 	cmd.Env = environ
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
@@ -68,6 +69,7 @@ func Output(ctx context.Context, environ []string, program string, args ...strin
 // Stream runs a command with its output going to w.
 func Stream(ctx context.Context, environ []string, w io.Writer, program string, args ...string) error {
 	cmd := exec.CommandContext(ctx, program, args...)
+	hideWindow(cmd)
 	cmd.Env = environ
 	cmd.Stdout, cmd.Stderr = w, w
 	return cmd.Run()
