@@ -12,7 +12,7 @@ inspector.
 
 ## Quick start
 
-1. Download `LeanDroid-win64.zip` from **Releases**, unzip, double-click `LeanDroid.exe`.
+1. Download `LeanDroid.exe` from **Releases** and double-click it (no install, no unzip).
 2. Turn on virtualization in BIOS (SVM / VT-x) and enable **Windows Hypervisor Platform**
    in Windows Features (then restart).
 3. In the app: **Start setup** (one-time, about 2-3 GB), then **Start Android**.
@@ -65,7 +65,7 @@ GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=1.0
 ```
 
 Push to GitHub and the included workflow tests on Linux and Windows and builds
-`LeanDroid-win64.zip`; tag `v1.0.0` to publish it as a Release.
+`LeanDroid.exe`; tag `v2.0.0` to publish it as a Release.
 
 ## Limits
 
