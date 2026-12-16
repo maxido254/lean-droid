@@ -1,3 +1,3 @@
-module github.com/maxido254/lean-droid
+module leandroid
 
-go 1.23
+go 1.22

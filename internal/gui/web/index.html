@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeanDroid</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand"><span class="logo" aria-hidden="true"></span><span>LeanDroid</span></div>
+    <nav id="nav">
+      <button data-view="library" class="on"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>My Games</button>
+      <button data-view="store"><svg viewBox="0 0 24 24"><path d="M4 7h16l-1.5 12h-13zM8 7a4 4 0 0 1 8 0"/></svg>Game Store</button>
+      <button data-view="system"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 12h2m12 0h2M12 4v2m0 12v2"/></svg>System</button>
+    </nav>
+    <div class="side-foot">
+      <div id="pill" class="pill off"><i></i><span id="pillText">Android is off</span></div>
+      <button id="quit" class="link">Quit LeanDroid</button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header id="top">
+      <h1 id="title">My Games</h1>
+      <div class="spacer"></div>
+      <label class="sel" id="presetWrap" title="Hardware profile used the next time Android starts">
+        <span>Performance</span>
+        <select id="preset">
+          <option value="auto">Auto</option>
+          <option value="lean">Lean 720p</option>
+          <option value="balanced">Balanced 900p</option>
+          <option value="gaming">Gaming 1080p</option>
+        </select>
+      </label>
+      <button id="installBtn" class="btn ghost">Install APK…</button>
+      <button id="powerBtn" class="btn primary">Start Android</button>
+      <input id="file" type="file" accept=".apk,.xapk,.apks,.apkm" hidden>
+    </header>
+    <section id="content"></section>
+  </main>
+</div>
+
+<div id="drawer" hidden>
+  <div class="drawer-head">
+    <strong id="jobTitle"></strong>
+    <span id="jobState" class="chip"></span>
+    <div class="spacer"></div>
+    <button id="jobCancel" class="btn small ghost">Cancel</button>
+    <button id="jobClose" class="btn small ghost">Close</button>
+  </div>
+  <pre id="jobLog"></pre>
+</div>
+
+<div id="drop" hidden><div>Drop an APK, XAPK, APKS or APKM to install</div></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="modal" hidden><div class="card" id="modalCard"></div></div>
+<script src="app.js"></script>
+</body>
+</html>

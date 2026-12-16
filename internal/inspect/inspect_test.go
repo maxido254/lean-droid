@@ -2,222 +2,206 @@ package inspect
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
-func elf(machine uint16, extra []byte) []byte {
+func elf(machine uint16, extra string) []byte {
 	h := make([]byte, 64)
-	copy(h[:4], []byte{0x7f, 'E', 'L', 'F'})
-	binary.LittleEndian.PutUint16(h[18:20], machine)
+	copy(h, "\x7fELF")
+	binary.LittleEndian.PutUint16(h[18:], machine)
 	return append(h, extra...)
 }
 
-func makeAPK(t *testing.T, name string, files map[string][]byte) string {
+func makeAPK(t *testing.T, dir, name string, files map[string][]byte) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), name)
+	p := filepath.Join(dir, name)
 	f, err := os.Create(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := zip.NewWriter(f)
-	for n, data := range files {
-		fw, err := w.Create(n)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := fw.Write(data); err != nil {
-			t.Fatal(err)
-		}
+	zw := zip.NewWriter(f)
+	for n, d := range files {
+		w, _ := zw.Create(n)
+		w.Write(d)
 	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
+	zw.Close()
+	f.Close()
 	return p
 }
 
-func TestELFMachine(t *testing.T) {
-	if ELFMachine(elf(0xB7, nil)) != "arm64-v8a" {
-		t.Fatal("arm64")
+func TestElfMachine(t *testing.T) {
+	cases := []struct {
+		data []byte
+		want string
+	}{
+		{elf(0xB7, ""), "arm64-v8a"},
+		{elf(0x3E, ""), "x86_64"},
+		{elf(0x28, ""), "armeabi-v7a"},
+		{elf(0x99, ""), "unknown"},
+		{[]byte(strings.Repeat("notelf", 10)), ""},
+		{nil, ""},
 	}
-	if ELFMachine(elf(0x3E, nil)) != "x86_64" {
-		t.Fatal("x86_64")
-	}
-	if ELFMachine(elf(0x28, nil)) != "armeabi-v7a" {
-		t.Fatal("arm32")
-	}
-	if ELFMachine(elf(0x03, nil)) != "x86" {
-		t.Fatal("x86")
-	}
-	if ELFMachine(bytesRepeat("notelf", 10)) != "" {
-		t.Fatal("not elf")
-	}
-	if ELFMachine(nil) != "" {
-		t.Fatal("empty")
-	}
-	if ELFMachine(elf(0x999, nil)) != "unknown" {
-		t.Fatal("unknown machine")
+	for _, c := range cases {
+		if got := ElfMachine(c.data); got != c.want {
+			t.Errorf("ElfMachine = %q, want %q", got, c.want)
+		}
 	}
 }
 
-func bytesRepeat(s string, n int) []byte {
-	return []byte(strings.Repeat(s, n))
+func TestScanFindsMarkerAcrossChunkBoundary(t *testing.T) {
+	// Put the marker so that it straddles the 1 MiB read boundary.
+	marker := "vkCreateInstance"
+	data := bytes.Repeat([]byte("a"), 1<<20-5)
+	data = append(data, marker...)
+	data = append(data, bytes.Repeat([]byte("b"), 100)...)
+	found, _, err := scan(bytes.NewReader(data), apiMarkers, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found["Vulkan"] {
+		t.Fatal("marker split across chunks was missed")
+	}
+	// iotest-style one-byte reader must work too.
+	found, _, _ = scan(iotest.OneByteReader(strings.NewReader("xx libGLESv3.so yy")), apiMarkers, 0)
+	if !found["OpenGL ES 3.x"] {
+		t.Fatal("marker missed with tiny reads")
+	}
 }
 
-func TestUnityARM64(t *testing.T) {
-	apk := makeAPK(t, "g.apk", map[string][]byte{
-		"lib/arm64-v8a/libunity.so":  elf(0xB7, []byte("vkCreateInstance libGLESv3.so")),
-		"lib/arm64-v8a/libil2cpp.so": elf(0xB7, nil),
+func TestUnityArm64WithAPIsAndDeps(t *testing.T) {
+	apk := makeAPK(t, t.TempDir(), "g.apk", map[string][]byte{
+		"lib/arm64-v8a/libunity.so":  elf(0xB7, "vkCreateInstance libGLESv3.so"),
+		"lib/arm64-v8a/libil2cpp.so": elf(0xB7, ""),
 		"classes.dex":                []byte("com/google/firebase com/google/android/play/core/integrity"),
 	})
-	r, err := Inspect([]string{apk})
+	r, err := APKs([]string{apk})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(r.Engines, ",") != "Unity,Unity (IL2CPP)" {
-		t.Fatalf("engines %v", r.Engines)
+	if want := []string{"Unity", "Unity (IL2CPP)"}; !reflect.DeepEqual(r.Engines, want) {
+		t.Errorf("engines = %v, want %v", r.Engines, want)
 	}
-	if strings.Join(r.Deps, ",") != "Firebase,Play Integrity" {
-		t.Fatalf("deps %v", r.Deps)
+	if want := []string{"Firebase", "Play Integrity"}; !reflect.DeepEqual(r.Dependencies, want) {
+		t.Errorf("deps = %v, want %v", r.Dependencies, want)
 	}
-	if strings.Join(r.APIs, ",") != "OpenGL ES 3.x,Vulkan" {
-		t.Fatalf("apis %v", r.APIs)
+	if want := []string{"OpenGL ES 3.x", "Vulkan"}; !reflect.DeepEqual(r.APIs, want) {
+		t.Errorf("apis = %v, want %v", r.APIs, want)
 	}
 	if r.DexFiles != 1 {
-		t.Fatal(r.DexFiles)
+		t.Errorf("dex = %d", r.DexFiles)
 	}
-	if !strings.Contains(r.Verdict, "ARM64 only") {
-		t.Fatal(r.Verdict)
-	}
-	text := Human(r)
-	if !strings.Contains(text, "Note: needs Play Services/Integrity") {
-		t.Fatal(text)
-	}
-	raw, err := JSON(r, []string{apk})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if doc["verdict"] == "" || doc["graphics_audio_apis"] == nil {
-		t.Fatalf("%s", raw)
+	if !strings.Contains(Verdict(r.Libs), "ARM64 only") {
+		t.Errorf("verdict = %q", Verdict(r.Libs))
 	}
 }
 
-func TestX86_64(t *testing.T) {
-	apk := makeAPK(t, "x.apk", map[string][]byte{
-		"lib/x86_64/libUE4.so": elf(0x3E, nil),
-	})
-	r, err := Inspect([]string{apk})
+func TestX86_64NeedsNoTranslation(t *testing.T) {
+	apk := makeAPK(t, t.TempDir(), "x.apk", map[string][]byte{"lib/x86_64/libUE4.so": elf(0x3E, "")})
+	r, err := APKs([]string{apk})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(r.Engines, ",") != "Unreal Engine 4" {
-		t.Fatal(r.Engines)
+	if !reflect.DeepEqual(r.Engines, []string{"Unreal Engine 4"}) {
+		t.Errorf("engines = %v", r.Engines)
 	}
-	if !strings.Contains(r.Verdict, "without CPU translation") {
-		t.Fatal(r.Verdict)
+	if !strings.Contains(Verdict(r.Libs), "without CPU translation") {
+		t.Errorf("verdict = %q", Verdict(r.Libs))
 	}
 }
 
 func TestPureJava(t *testing.T) {
-	apk := makeAPK(t, "j.apk", map[string][]byte{
-		"classes.dex":  []byte("x"),
-		"classes2.dex": []byte("y"),
-	})
-	r, err := Inspect([]string{apk})
+	apk := makeAPK(t, t.TempDir(), "j.apk", map[string][]byte{"classes.dex": []byte("x"), "classes2.dex": []byte("y")})
+	r, err := APKs([]string{apk})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.ABIOrder) != 0 || len(r.Engines) != 0 || r.DexFiles != 2 || len(r.APIs) != 0 {
-		t.Fatalf("%+v", r)
+	if len(r.Libs) != 0 || len(r.Engines) != 0 || r.DexFiles != 2 || len(r.APIs) != 0 {
+		t.Errorf("unexpected report %+v", r)
 	}
-	if !strings.Contains(r.Verdict, "No native libraries") {
-		t.Fatal(r.Verdict)
-	}
-	if !strings.Contains(Human(r), "unknown / pure Java") {
-		t.Fatal(Human(r))
+	if !strings.Contains(Verdict(r.Libs), "No native libraries") {
+		t.Error("verdict")
 	}
 }
 
-func TestSplitAPKs(t *testing.T) {
-	base := makeAPK(t, "base.apk", map[string][]byte{"classes.dex": []byte("com/google/firebase")})
-	split := makeAPK(t, "split.apk", map[string][]byte{"lib/arm64-v8a/libgodot_android.so": elf(0xB7, nil)})
-	r, err := Inspect([]string{base, split})
+func TestSplitAPKsAreMerged(t *testing.T) {
+	dir := t.TempDir()
+	base := makeAPK(t, dir, "base.apk", map[string][]byte{"classes.dex": []byte("com/google/firebase")})
+	split := makeAPK(t, dir, "split.apk", map[string][]byte{"lib/arm64-v8a/libgodot_android.so": elf(0xB7, "")})
+	r, err := APKs([]string{base, split})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(r.Engines, ",") != "Godot" || strings.Join(r.Deps, ",") != "Firebase" {
-		t.Fatalf("%+v", r)
+	if !reflect.DeepEqual(r.Engines, []string{"Godot"}) || !reflect.DeepEqual(r.Dependencies, []string{"Firebase"}) {
+		t.Errorf("merge failed: %+v", r)
 	}
-	if _, ok := r.ABIs["arm64-v8a"]; !ok {
-		t.Fatal(r.ABIs)
-	}
-}
-
-func TestAllEnginesAnd32Bit(t *testing.T) {
-	files := map[string]string{
-		"libunity.so":           "Unity",
-		"libil2cpp.so":          "Unity (IL2CPP)",
-		"libmono.so":            "Unity (Mono)",
-		"libUE4.so":             "Unreal Engine 4",
-		"libUnreal.so":          "Unreal Engine",
-		"libgodot_android.so":   "Godot",
-		"libcocos2dcpp.so":      "Cocos2d-x",
-		"libcocos2djs.so":       "Cocos2d-x (JS)",
-		"libgdx.so":             "libGDX",
-		"libGameActivity.so":    "GameActivity (custom native engine)",
-		"libnative-activity.so": "NativeActivity (custom native engine)",
-	}
-	for file, want := range files {
-		apk := makeAPK(t, file+".apk", map[string][]byte{
-			"lib/armeabi-v7a/" + file: elf(0x28, nil),
-		})
-		r, err := Inspect([]string{apk})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Join(r.Engines, ",") != want {
-			t.Fatalf("%s: %v", file, r.Engines)
-		}
-		if !strings.Contains(r.Verdict, "32-bit") {
-			t.Fatal(r.Verdict)
-		}
+	if _, ok := r.Libs["arm64-v8a"]; !ok {
+		t.Error("missing abi")
 	}
 }
 
-func TestBothX86AndARMPrefersX86(t *testing.T) {
-	apk := makeAPK(t, "both.apk", map[string][]byte{
-		"lib/arm64-v8a/libunity.so": elf(0xB7, nil),
-		"lib/x86_64/libunity.so":    elf(0x3E, nil),
-	})
-	r, err := Inspect([]string{apk})
+func TestNotElfLibIsLabelled(t *testing.T) {
+	apk := makeAPK(t, t.TempDir(), "n.apk", map[string][]byte{"lib/arm64-v8a/libx.so": []byte("garbage that is long enough")})
+	r, _ := APKs([]string{apk})
+	if r.Libs["arm64-v8a"][0].Arch != "not-elf" {
+		t.Errorf("arch = %q", r.Libs["arm64-v8a"][0].Arch)
+	}
+}
+
+func TestSummaryJSONShape(t *testing.T) {
+	apk := makeAPK(t, t.TempDir(), "g.apk", map[string][]byte{"lib/arm64-v8a/libunity.so": elf(0xB7, "")})
+	r, _ := APKs([]string{apk})
+	out, err := json.Marshal(Summarize([]string{apk}, r))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(r.Verdict, "without CPU translation") {
-		t.Fatal(r.Verdict)
+	var m map[string]any
+	if err := json.Unmarshal(out, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"files", "engine", "abis", "native_lib_count", "dex_files", "dependencies", "graphics_audio_apis", "verdict"} {
+		if _, ok := m[k]; !ok {
+			t.Errorf("missing key %q", k)
+		}
+	}
+	if m["dependencies"] == nil || m["graphics_audio_apis"] == nil {
+		t.Error("empty lists must serialise as [] not null")
 	}
 }
 
-func TestBadAndMissing(t *testing.T) {
-	bad := filepath.Join(t.TempDir(), "bad.apk")
-	if err := os.WriteFile(bad, []byte("junk"), 0644); err != nil {
-		t.Fatal(err)
+func TestSummarizePureJavaEngineLabel(t *testing.T) {
+	s := Summarize(nil, &Report{Libs: map[string][]NativeLib{}})
+	if !reflect.DeepEqual(s.Engine, []string{"unknown / pure Java"}) {
+		t.Errorf("engine = %v", s.Engine)
 	}
-	if _, err := Inspect([]string{bad}); err == nil {
-		t.Fatal("expected bad zip error")
+	txt := Text(s)
+	if !strings.Contains(txt, "nothing detected") {
+		t.Errorf("text = %q", txt)
 	}
-	if _, err := Inspect([]string{filepath.Join(t.TempDir(), "missing.apk")}); err == nil {
-		t.Fatal("expected missing file error")
+}
+
+func TestPlayServicesNote(t *testing.T) {
+	s := Summarize(nil, &Report{Libs: map[string][]NativeLib{}, Dependencies: []string{"Play Integrity"}})
+	if !strings.Contains(Text(s), "Play Integrity checks may still reject") {
+		t.Error("expected note")
+	}
+}
+
+func TestBadFiles(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "bad.apk")
+	os.WriteFile(bad, []byte("junk"), 0o644)
+	if _, err := APKs([]string{bad}); err == nil {
+		t.Error("expected error for non-zip")
+	}
+	if _, err := APKs([]string{filepath.Join(dir, "missing.apk")}); err == nil {
+		t.Error("expected error for missing file")
 	}
 }

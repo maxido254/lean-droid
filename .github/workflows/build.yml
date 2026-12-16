@@ -3,50 +3,64 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write   # lets tagged builds attach files to a Release
 
 jobs:
   test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+        if: matrix.os == 'ubuntu-latest'
+      - run: go test -count=1 ./...
+        if: matrix.os == 'windows-latest'
+
+  build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.23.6"
-      - run: go test ./...
+          go-version: '1.22'
 
-  build:
-    needs: test
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.23.6"
-
-      - name: Build LeanDroid.exe
-        shell: pwsh
+      - name: Build LeanDroid.exe (native, no runtime needed)
+        env:
+          CGO_ENABLED: '0'
+          GOOS: windows
+          GOARCH: amd64
         run: |
-          $ver = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
-          New-Item -ItemType Directory -Force dist | Out-Null
-          go build -trimpath -ldflags "-s -w -H windowsgui -X github.com/maxido254/lean-droid/internal/app.Version=$ver" -o dist\LeanDroid.exe .\cmd\leandroid
-          if (-not (Test-Path dist\LeanDroid.exe)) { throw "LeanDroid.exe build failed" }
-          Copy-Item README.md, LICENSE dist\
-          Compress-Archive -Path dist\* -DestinationPath LeanDroid-win64.zip
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VER="${GITHUB_REF_NAME#v}"; else VER="0.0.0-${GITHUB_SHA::7}"; fi
+          mkdir dist
+          go build -trimpath -ldflags "-s -w -X main.version=$VER" -o dist/LeanDroid.exe .
+          cp README.md LICENSE dist/
+          (cd dist && zip -q ../LeanDroid-win64.zip LeanDroid.exe README.md LICENSE)
+          sha256sum LeanDroid-win64.zip | tee LeanDroid-win64.zip.sha256
 
       - uses: actions/upload-artifact@v4
         with:
           name: LeanDroid-win64
-          path: LeanDroid-win64.zip
+          path: |
+            LeanDroid-win64.zip
+            LeanDroid-win64.zip.sha256
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: LeanDroid-win64.zip
+          files: |
+            LeanDroid-win64.zip
+            LeanDroid-win64.zip.sha256
           generate_release_notes: true
