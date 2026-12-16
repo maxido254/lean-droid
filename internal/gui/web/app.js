@@ -84,9 +84,23 @@ async function refreshState() {
   render();
 }
 
+// Terminal-style append: "\r" rewinds to the start of the current line, so
+// sdkmanager's single-line progress bar updates in place instead of piling up.
+let pendingCR = false;
+function appendTerminal(text, chunk) {
+  for (const ch of chunk) {
+    if (pendingCR) {
+      pendingCR = false;
+      if (ch !== "\n") text = text.slice(0, text.lastIndexOf("\n") + 1); // bare \r: redraw the line
+    }
+    if (ch === "\r") pendingCR = true;
+    else text += ch;
+  }
+  return text;
+}
 // ---- jobs ---------------------------------------------------------------
 async function startJob(path, body) {
-  try { await api(path, body || {}); jobSince = 0; jobId = 0; $("#jobLog").textContent = ""; watchJob(); }
+  try { await api(path, body || {}); jobSince = 0; jobId = 0; pendingCR = false; $("#jobLog").textContent = ""; watchJob(); }
   catch (e) { fail(e); }
 }
 function watchJob() { if (!jobTimer) { jobTimer = setInterval(pollJob, 700); pollJob(); } }
@@ -95,9 +109,9 @@ async function pollJob() {
   try { snap = await api("job?since=" + jobSince); } catch (_) { return; }
   const j = snap.job;
   if (!j) { clearInterval(jobTimer); jobTimer = null; return; }
-  if (j.id !== jobId) { jobId = j.id; jobSince = 0; $("#jobLog").textContent = ""; snap = await api("job?since=0"); }
+  if (j.id !== jobId) { jobId = j.id; jobSince = 0; pendingCR = false; $("#jobLog").textContent = ""; snap = await api("job?since=0"); }
   const log = $("#jobLog");
-  if (snap.log) { log.textContent += snap.log; log.scrollTop = log.scrollHeight; }
+  if (snap.log) { log.textContent = appendTerminal(log.textContent, snap.log).slice(-60000); log.scrollTop = log.scrollHeight; }
   jobSince = snap.next;
   $("#drawer").hidden = false;
   $("#jobTitle").textContent = j.title;
