@@ -1,0 +1,53 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.6"
+      - run: go test ./...
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.6"
+
+      - name: Build LeanDroid.exe
+        shell: pwsh
+        run: |
+          $ver = if ($env:GITHUB_REF -like "refs/tags/v*") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          go build -trimpath -ldflags "-s -w -X github.com/maxido254/lean-droid/internal/app.Version=$ver" -o dist\LeanDroid.exe .\cmd\leandroid
+          if (-not (Test-Path dist\LeanDroid.exe)) { throw "LeanDroid.exe build failed" }
+          Copy-Item dist\LeanDroid.exe dist\apkinspect.exe
+          Copy-Item README.md, LICENSE dist\
+          Compress-Archive -Path dist\* -DestinationPath LeanDroid-win64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LeanDroid-win64
+          path: LeanDroid-win64.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: LeanDroid-win64.zip
+          generate_release_notes: true
