@@ -1,18 +1,26 @@
 # LeanDroid
 
-Play Android games on a Windows PC. LeanDroid is one native program that sets up
-Google's official Android Emulator, sizes it to your PC, and tells you what a game
-needs before you try it.
+Play Android games on a Windows PC. Double-click `LeanDroid.exe` and a window opens:
+emulator controls, Play Store actions, and a file browser for the guest. Google's
+official Android Emulator does the heavy lifting.
 
-Google's emulator does the heavy lifting: gfxstream sends the game's OpenGL ES and
-Vulkan calls to your GPU, Windows Hypervisor Platform runs the guest at near-native
-speed, and the emulator's ARM-to-x86 translation runs games that only ship ARM
-libraries. LeanDroid adds the presets, the health check, setup, APK installs, a few
-game-friendly tweaks, and the inspector.
+Google's emulator sends the game's OpenGL ES and Vulkan calls to your GPU
+(gfxstream), Windows Hypervisor Platform runs the guest at near-native speed, and
+the emulator's ARM-to-x86 translation runs games that only ship ARM libraries.
+LeanDroid adds the window, presets, health check, setup, APK installs, Play Store
+shortcuts, and the inspector.
 
 `LeanDroid.exe` is a real compiled program. It does not wrap a PowerShell script,
 and it does not need Python. `apkinspect.exe` in the download is the same program
 under another name.
+
+## Window
+
+- **Doctor / Setup / Run / Stop / Wipe / Install APK.** The preset box is Auto, Lean, Balanced, or Gaming.
+- **Play Store.** Open Play Store, open its Android app settings, or clear Play Store data so you can sign in again.
+- **Files.** Lists a folder on the emulator (default `/sdcard`). Double-click a folder, Up, Refresh, Pull a file to the PC, Push a file into the current folder.
+
+Sign in to the Play Store inside the emulator window after the first Run, then install games.
 
 ## Quick start
 
@@ -20,10 +28,10 @@ under another name.
    (or from the latest successful **Build** run in Actions) and unzip it.
 2. Turn on virtualization in BIOS (SVM / VT-x) and enable **Windows Hypervisor Platform**
    in Windows Features.
-3. Run `LeanDroid.exe` and pick **Doctor**, then **Setup**, then **Run - Auto**.
-4. Sign in to the Play Store inside the emulator and install games.
+3. Run `LeanDroid.exe`. The window opens. Pick **Doctor**, then **Setup**, then **Run**.
+4. Sign in to the Play Store inside the emulator and install games. Use **Open Play Store** if the store is not in front.
 
-Double-clicking the exe opens the menu. From a terminal:
+Double-clicking the exe opens the window. From a terminal the same exe stays a command:
 
 ```
 LeanDroid.exe doctor

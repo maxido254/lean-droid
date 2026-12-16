@@ -39,7 +39,7 @@ func Main(args []string, in io.Reader, out, errOut io.Writer) int {
 			fmt.Fprintf(errOut, "\nError: %s\n", errWindows)
 			return 1
 		}
-		return menu(in, out, errOut)
+		return launchGUI()
 	default:
 		if runtime.GOOS != "windows" {
 			fmt.Fprintf(errOut, "\nError: %s\n", errWindows)
