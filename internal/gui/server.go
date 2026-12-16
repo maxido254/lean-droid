@@ -75,7 +75,7 @@ func (s *Server) Handler() http.Handler {
 	api("job", s.job)
 	api("job/cancel", func(w http.ResponseWriter, r *http.Request) { s.jobs.Cancel(); writeJSON(w, 200, ok) })
 	api("setup", s.startJob("Setting up LeanDroid", func(ctx context.Context, _ request) error { return s.App.Setup(ctx, false) }))
-	api("run", s.startJob("Starting Android", func(ctx context.Context, q request) error { return s.App.Run(ctx, q.Preset, true) }))
+	api("run", s.startJob("Starting Android", func(ctx context.Context, q request) error { return s.App.RunWith(ctx, q.Preset, q.GPU, true) }))
 	api("stop", s.startJob("Stopping Android", func(ctx context.Context, _ request) error { return s.App.Stop(ctx) }))
 	api("wipe", s.startJob("Resetting the device", func(ctx context.Context, _ request) error { return s.App.Wipe(ctx) }))
 	api("install", s.install)
@@ -121,6 +121,7 @@ var ok = map[string]bool{"ok": true}
 
 type request struct {
 	Preset  string `json:"preset"`
+	GPU     string `json:"gpu"`
 	Package string `json:"package"`
 	Query   string `json:"query"`
 }
@@ -152,8 +153,10 @@ func (s *Server) guard(h http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		if r.Method == http.MethodPost {
-			r.Body = http.MaxBytesReader(w, r.Body, 64<<10) // uploads override this
+		// Small cap for ordinary JSON posts. The upload endpoint sets its own,
+		// larger limit: wrapping its body here too would cap every APK at 64 KB.
+		if r.Method == http.MethodPost && r.URL.Path != "/api/install" {
+			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		}
 		h(w, r)
 	}

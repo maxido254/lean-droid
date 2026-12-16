@@ -7,9 +7,10 @@ func TestAuto(t *testing.T) {
 		ramMB, threads int
 		wantRAM, cores int
 	}{
-		{16384, 16, 5120, 8}, // 30% of 16 GB = 4915 -> 5120 (nearest 512), 60% of 16 = 9 -> capped at 8
-		{32768, 32, 8192, 8}, // capped at 8 GB / 8 cores
-		{8192, 8, 3072, 4},   // floor of 3 GB; 4 cores
+		{16384, 16, 5120, 6}, // 30% of 16 GB = 4915 -> 5120 (nearest 512), 40% of 16 = 6
+		{32768, 32, 8192, 6}, // capped at 8 GB / 6 cores
+		{8192, 8, 3072, 3},   // floor of 3 GB; 40% of 8 = 3 cores
+		{16384, 12, 5120, 4}, // a 12-thread laptop: 4 cores, not 7
 		{4096, 4, 2048, 2},   // small host: never more than half the RAM
 		{65536, 4, 8192, 2},  // lots of RAM, few threads
 		{16384, 2, 5120, 2},  // min 2 cores

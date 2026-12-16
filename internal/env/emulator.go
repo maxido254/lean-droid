@@ -8,24 +8,43 @@ import (
 	"time"
 )
 
-// EmulatorArgs are the flags LeanDroid starts the emulator with.
-func EmulatorArgs() []string {
+// GPU modes. "host" passes the graphics card straight through (fastest, but
+// some AMD/Intel integrated GPU drivers crash apps or show a black screen).
+// "angle" renders through Direct3D, which is slower but works on far more
+// drivers. "software" renders on the CPU: slowest, but always works.
+const (
+	GPUHost     = "host"
+	GPUAngle    = "angle"
+	GPUSoftware = "software"
+)
+
+// EmulatorArgs are the flags LeanDroid starts the emulator with for a GPU mode.
+func EmulatorArgs(gpu string) []string {
+	feature, mode := "WindowsHypervisorPlatform", "host"
+	switch gpu {
+	case GPUAngle:
+		mode = "angle_indirect"
+	case GPUSoftware:
+		mode = "swangle_indirect"
+	default:
+		feature += ",Vulkan"
+	}
 	return []string{
 		"-avd", AVDName,
-		"-feature", "WindowsHypervisorPlatform,Vulkan",
-		"-gpu", "host",
+		"-feature", feature,
+		"-gpu", mode,
 		"-no-boot-anim", "-netfast", "-netspeed", "full", "-netdelay", "none",
 	}
 }
 
 // StartEmulator launches the emulator detached from this console, logging to
 // emulator.log. The returned channel is closed when the process exits.
-func (p Paths) StartEmulator(javaHome string) (*exec.Cmd, <-chan struct{}, error) {
+func (p Paths) StartEmulator(javaHome, gpu string) (*exec.Cmd, <-chan struct{}, error) {
 	log, err := os.Create(p.Log())
 	if err != nil {
 		return nil, nil, err
 	}
-	cmd := exec.Command(p.Emulator(), EmulatorArgs()...)
+	cmd := exec.Command(p.Emulator(), EmulatorArgs(gpu)...)
 	cmd.Env = p.Environ(javaHome)
 	cmd.Stdout, cmd.Stderr = log, log
 	detach(cmd)

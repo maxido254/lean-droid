@@ -40,14 +40,14 @@ func Resolve(name string, hostRAMMB, hostThreads int) (Preset, error) {
 }
 
 // Auto gives the guest about 30% of host RAM (3-8 GB, but never more than half
-// the host's RAM) and about 60% of host threads (2-8) at 1080p.
+// the host's RAM) and about 40% of host threads (2-6; fewer, cooler cores suit laptops) at 1080p.
 func Auto(hostRAMMB, hostThreads int) Preset {
 	ram := int(math.Round(float64(hostRAMMB)*0.30/512)) * 512
 	ram = clamp(ram, 3072, 8192)
 	if half := hostRAMMB / 2 / 512 * 512; hostRAMMB > 0 && ram > half {
 		ram = max(half, 2048)
 	}
-	cores := clamp(int(math.Floor(float64(hostThreads)*0.6)), 2, 8)
+	cores := clamp(int(math.Floor(float64(hostThreads)*0.4)), 2, 6)
 	return Preset{"Auto", ram, cores, 1920, 1080, 320}
 }
 
