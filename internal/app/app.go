@@ -217,9 +217,17 @@ func (a *App) Setup(ctx context.Context, recreate bool) error {
 	return nil
 }
 
-// Run applies a preset and starts the emulator. With wait it blocks until
-// Android has booted and then trims UI animations.
+// Run applies a preset and starts the emulator, choosing the graphics mode
+// automatically. See RunWith.
 func (a *App) Run(ctx context.Context, presetName string, wait bool) error {
+	return a.RunWith(ctx, presetName, "auto", wait)
+}
+
+// RunWith applies a preset and starts the emulator. gpu is "auto", "host",
+// "angle" or "software" (see env.GPUHost). With "auto" and wait, a start-up
+// that crashes is retried with the next more compatible graphics mode.
+// With wait it blocks until Android has booted and then trims UI animations.
+func (a *App) RunWith(ctx context.Context, presetName, gpu string, wait bool) error {
 	p := a.Paths
 	if !env.Exists(p.AVDConfig()) || !env.Exists(p.Emulator()) {
 		return errors.New("LeanDroid is not set up yet. Run Setup first")
@@ -234,41 +242,66 @@ func (a *App) Run(ctx context.Context, presetName string, wait bool) error {
 	if err != nil {
 		return err
 	}
+	modes, err := gpuModes(gpu)
+	if err != nil {
+		return err
+	}
+	if !wait {
+		modes = modes[:1] // cannot tell whether it crashed, so no retries
+	}
 	if err := ini.Update(p.AVDConfig(), pr.AVDSettings()); err != nil {
 		return err
 	}
-	_, exited, err := p.StartEmulator("")
-	if err != nil {
-		return fmt.Errorf("could not start the emulator: %w", err)
-	}
-	ui.Infof("Started %s.", pr)
-	if !wait {
-		return nil
-	}
-	ui.Infof("Waiting for Android to boot (first boot can take a few minutes)...")
-	died := func() bool {
-		select {
-		case <-exited:
-			return true
-		default:
-			return false
+	for i, mode := range modes {
+		_, exited, err := p.StartEmulator("", mode)
+		if err != nil {
+			return fmt.Errorf("could not start the emulator: %w", err)
 		}
-	}
-	if !adb.WaitBoot(ctx, 6*time.Minute, nil, died) {
+		ui.Infof("Started %s (graphics: %s).", pr, mode)
+		if !wait {
+			return nil
+		}
+		ui.Infof("Waiting for Android to boot (first boot can take a few minutes)...")
+		died := func() bool {
+			select {
+			case <-exited:
+				return true
+			default:
+				return false
+			}
+		}
+		if adb.WaitBoot(ctx, 6*time.Minute, nil, died) {
+			// Kill UI animations: snappier menus, less GPU/CPU overhead.
+			for _, s := range []string{"window_animation_scale", "transition_animation_scale", "animator_duration_scale"} {
+				adb.Run(ctx, "shell", "settings", "put", "global", s, "0")
+			}
+			ui.Okf("Ready.")
+			return nil
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if died() {
+			if i < len(modes)-1 {
+				ui.Warnf("The emulator closed during start-up with graphics mode %q. Trying %q...", mode, modes[i+1])
+				continue
+			}
 			return fmt.Errorf("the emulator closed during start-up. Run Doctor. Last log lines:\n%s", p.LogTail(12))
 		}
 		return errors.New("the emulator did not finish booting in time (see emulator.log)")
 	}
-	// Kill UI animations: snappier menus, less GPU/CPU overhead.
-	for _, s := range []string{"window_animation_scale", "transition_animation_scale", "animator_duration_scale"} {
-		adb.Run(ctx, "shell", "settings", "put", "global", s, "0")
-	}
-	ui.Okf("Ready.")
 	return nil
+}
+
+// gpuModes returns the graphics modes to try, in order.
+func gpuModes(gpu string) ([]string, error) {
+	switch strings.ToLower(strings.TrimSpace(gpu)) {
+	case "", "auto":
+		return []string{env.GPUHost, env.GPUAngle, env.GPUSoftware}, nil
+	case env.GPUHost, env.GPUAngle, env.GPUSoftware:
+		return []string{strings.ToLower(strings.TrimSpace(gpu))}, nil
+	}
+	return nil, fmt.Errorf("unknown graphics mode %q (choose: auto, host, angle, software)", gpu)
 }
 
 // Stop shuts the emulator down.

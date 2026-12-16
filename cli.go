@@ -27,7 +27,7 @@ Usage:
   LeanDroid                         open the graphical app
   LeanDroid doctor                  check this PC
   LeanDroid setup [--recreate]      one-time install (Java, Android SDK, virtual device)
-  LeanDroid run [--preset P]        start Android; P = auto | lean | balanced | gaming
+  LeanDroid run [--preset P] [--gpu G]  start Android; P = auto | lean | balanced | gaming; G = auto | host | angle | software
   LeanDroid install FILE            install .apk / .xapk / .apks / .apkm
   LeanDroid inspect FILE... [--json]        what does this game need?
   LeanDroid inspect --package NAME [--json]  same, for a game installed in Android
@@ -172,11 +172,12 @@ func cmdDoctor(ctx context.Context, a *app.App) error {
 func cmdRun(ctx context.Context, a *app.App, args []string) error {
 	fs := newFlags("run")
 	preset := fs.String("preset", "auto", "auto | lean | balanced | gaming")
+	gpu := fs.String("gpu", "auto", "auto | host | angle | software (try angle if apps crash or the screen is black)")
 	noWait := fs.Bool("no-wait", false, "return as soon as the emulator is launched")
 	if _, err := parseInterspersed(fs, args); err != nil {
 		return err
 	}
-	return a.Run(ctx, *preset, !*noWait)
+	return a.RunWith(ctx, *preset, *gpu, !*noWait)
 }
 
 func cmdInspect(ctx context.Context, a *app.App, args []string) error {

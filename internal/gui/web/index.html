@@ -34,6 +34,15 @@
           <option value="gaming">Gaming 1080p</option>
         </select>
       </label>
+      <label class="sel" id="gpuWrap" title="If apps crash or the screen is black, try Compatible or Safe">
+        <span>Graphics</span>
+        <select id="gpu">
+          <option value="auto">Auto</option>
+          <option value="host">Fast (GPU direct)</option>
+          <option value="angle">Compatible</option>
+          <option value="software">Safe (slow)</option>
+        </select>
+      </label>
       <button id="installBtn" class="btn ghost">Install APK…</button>
       <button id="powerBtn" class="btn primary">Start Android</button>
       <input id="file" type="file" accept=".apk,.xapk,.apks,.apkm" hidden>
