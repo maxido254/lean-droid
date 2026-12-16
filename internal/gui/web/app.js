@@ -23,7 +23,9 @@ async function api(path, body, opts = {}) {
   const init = { method: body === undefined ? "GET" : "POST", headers: { "X-LD-Token": token } };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
-  const r = await fetch("/api/" + path, init);
+  let r;
+  try { r = await fetch("/api/" + path, init); }
+  catch (_) { throw new Error("Can't reach LeanDroid. It may have closed or crashed: close this window and open LeanDroid again."); }
   let data = null;
   try { data = await r.json(); } catch (_) {}
   if (!r.ok) throw new Error((data && data.error) || r.statusText || "Request failed");
@@ -79,6 +81,7 @@ async function refreshState() {
   else { p.textContent = "Start Android"; p.className = "btn primary"; }
   $("#installBtn").disabled = !ready();
   $("#presetWrap").hidden = s.running;
+  $("#gpuWrap").hidden = s.running;
   if (state.busy) watchJob();
   if (view === "library" && ready() && ++tick % 3 === 0) loadApps();
   render();
@@ -137,6 +140,9 @@ $("#jobCancel").onclick = () => api("job/cancel", {}).catch(fail);
 function preset() { try { return localStorage.getItem("preset") || "auto"; } catch (_) { return "auto"; } }
 $("#preset").value = preset();
 $("#preset").onchange = (e) => { try { localStorage.setItem("preset", e.target.value); } catch (_) {} };
+function gpuMode() { try { return localStorage.getItem("gpu") || "auto"; } catch (_) { return "auto"; } }
+$("#gpu").value = gpuMode();
+$("#gpu").onchange = (e) => { try { localStorage.setItem("gpu", e.target.value); } catch (_) {} };
 $("#powerBtn").onclick = async () => {
   const s = st();
   if (!installed()) return startJob("setup");
@@ -144,7 +150,7 @@ $("#powerBtn").onclick = async () => {
     if (await confirmBox("Stop Android?", "Anything open in the emulator will close.", "Stop", false)) startJob("stop");
     return;
   }
-  startJob("run", { preset: $("#preset").value });
+  startJob("run", { preset: $("#preset").value, gpu: $("#gpu").value });
 };
 $("#installBtn").onclick = () => $("#file").click();
 $("#file").onchange = (e) => { if (e.target.files[0]) upload(e.target.files[0]); e.target.value = ""; };
