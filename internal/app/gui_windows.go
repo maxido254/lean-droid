@@ -37,6 +37,7 @@ const (
 	wmDestroy     = 0x0002
 	wmSize        = 0x0005
 	wmCommand     = 0x0111
+	wmTimer       = 0x0113
 	wmAppLog      = 0x8000 + 1
 	wmAppFiles    = 0x8000 + 2
 	wmSetText     = 0x000C
@@ -74,6 +75,14 @@ const (
 	idPath = 201
 	idList = 202
 	idPreset = 203
+	idHost   = 300
+	idBack   = 120
+	idHome   = 121
+	idRecent = 122
+	idVolUp  = 123
+	idVolDn  = 124
+	idRotate = 125
+	idFiles  = 126
 )
 
 var (
@@ -96,8 +105,15 @@ var (
 	procMoveWindow       = user32.NewProc("MoveWindow")
 	procSetWindowTextW   = user32.NewProc("SetWindowTextW")
 	procGetWindowTextW   = user32.NewProc("GetWindowTextW")
-	procGetOpenFileNameW = comdlg32.NewProc("GetOpenFileNameW")
-	procGetSaveFileNameW = comdlg32.NewProc("GetSaveFileNameW")
+	procGetOpenFileNameW  = comdlg32.NewProc("GetOpenFileNameW")
+	procGetSaveFileNameW  = comdlg32.NewProc("GetSaveFileNameW")
+	procEnumWindows       = user32.NewProc("EnumWindows")
+	procIsWindowVisible   = user32.NewProc("IsWindowVisible")
+	procGetWindowRect     = user32.NewProc("GetWindowRect")
+	procSetParent         = user32.NewProc("SetParent")
+	procGetWindowLongPtrW = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtrW = user32.NewProc("SetWindowLongPtrW")
+	procSetTimer          = user32.NewProc("SetTimer")
 )
 
 type wndClassEx struct {
@@ -149,8 +165,13 @@ var (
 	listHWND  uintptr
 	pathHWND  uintptr
 	presetHWND uintptr
-	remoteDir = "/sdcard"
-	presets   = []string{"auto", "lean", "balanced", "gaming"}
+	hostHWND   uintptr
+	emuHWND    uintptr
+	filesOpen  bool
+	rotated    bool
+	enumCB     uintptr
+	remoteDir  = "/sdcard"
+	presets    = []string{"auto", "lean", "balanced", "gaming"}
 )
 
 func launchGUI() int {
@@ -215,7 +236,12 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	case wmAppFiles:
 		fillFiles(popMsg(&fileQ))
 		return 0
+	case wmTimer:
+		dockEmulator()
+		return 0
 	case wmDestroy:
+		procPostQuitMessage.Call(0)
+		return 0
 		procPostQuitMessage.Call(0)
 		return 0
 	}
@@ -234,31 +260,42 @@ func buildControls(parent uintptr) {
 		return h
 	}
 	btn := func(text string, id int) { mk("BUTTON", text, id, wsTabStop) }
-	btn("Doctor", idDoctor)
-	btn("Setup", idSetup)
+	btn("Back", idBack)
+	btn("Home", idHome)
+	btn("Recent", idRecent)
+	btn("Vol +", idVolUp)
+	btn("Vol -", idVolDn)
+	btn("Rotate", idRotate)
+	btn("APK", idInstall)
+	btn("Play", idPlay)
+	btn("Files", idFiles)
 	btn("Run", idRun)
 	btn("Stop", idStop)
-	btn("Wipe", idWipe)
-	btn("Install APK", idInstall)
 	presetHWND = mk("COMBOBOX", "", idPreset, wsTabStop|uintptr(cbsDropDownList)|wsVScroll)
 	for _, p := range presets {
 		ps, _ := syscall.UTF16PtrFromString(p)
 		procSendMessageW.Call(presetHWND, cbAddString, 0, uintptr(unsafe.Pointer(ps)))
 	}
 	procSendMessageW.Call(presetHWND, cbSetCurSel, 0, 0)
-
-	btn("Open Play Store", idPlay)
-	btn("Clear Play data", idPlayClear)
-	btn("Play settings", idPlaySettings)
-
+	btn("Setup", idSetup)
+	btn("Check", idDoctor)
+	btn("Wipe", idWipe)
+	hostHWND = mk("STATIC", "", idHost, 0)
 	pathHWND = mk("EDIT", remoteDir, idPath, wsBorder|esAutoHScroll|wsTabStop)
 	btn("Up", idUp)
 	btn("Refresh", idRefresh)
 	btn("Pull", idPull)
 	btn("Push", idPush)
-	listHWND = mk("LISTBOX", "", idList, wsBorder|wsVScroll|wsHScroll|uintptr(lbsNotify)|wsTabStop)
-	logHWND = mk("EDIT", "", idLog, wsBorder|esMultiline|esReadOnly|esAutoVScroll|esWantReturn|wsVScroll)
+	listHWND = mk("LISTBOX", "", idList, wsBorder|wsVScroll|uintptr(lbsNotify)|wsTabStop)
+	logHWND = mk("EDIT", "", idLog, wsBorder|esReadOnly|esAutoHScroll)
+	procShowWindow.Call(pathHWND, 0)
+	procShowWindow.Call(listHWND, 0)
+	procShowWindow.Call(findChild(parent, idUp), 0)
+	procShowWindow.Call(findChild(parent, idRefresh), 0)
+	procShowWindow.Call(findChild(parent, idPull), 0)
+	procShowWindow.Call(findChild(parent, idPush), 0)
 	layout(parent)
+	procSetTimer.Call(parent, 1, 400, 0)
 }
 
 func layout(hwnd uintptr) {
@@ -266,7 +303,7 @@ func layout(hwnd uintptr) {
 	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
 	w := int(r.Right)
 	h := int(r.Bottom)
-	if w < 200 || h < 200 {
+	if w < 240 || h < 200 {
 		return
 	}
 	move := func(id int, x, y, ww, hh int) {
@@ -275,30 +312,44 @@ func layout(hwnd uintptr) {
 			procMoveWindow.Call(ch, uintptr(x), uintptr(y), uintptr(ww), uintptr(hh), 1)
 		}
 	}
-	x := 8
-	for _, id := range []int{idDoctor, idSetup, idRun, idStop, idWipe, idInstall} {
-		move(id, x, 8, 88, 28)
-		x += 94
+	rail := 76
+	status := 22
+	drawer := 0
+	if filesOpen {
+		drawer = 280
 	}
-	procMoveWindow.Call(presetHWND, uintptr(x), 8, 110, 200, 1)
-	move(idPlay, 8, 44, 130, 28)
-	move(idPlayClear, 144, 44, 140, 28)
-	move(idPlaySettings, 290, 44, 130, 28)
-
-	filesTop := 84
-	filesH := h/2 - 90
-	if filesH < 80 {
-		filesH = 80
+	side := []int{idBack, idHome, idRecent, idVolUp, idVolDn, idRotate, idInstall, idPlay, idFiles, idRun}
+	for i, id := range side {
+		move(id, 4, 6+i*32, rail-8, 28)
 	}
-	move(idPath, 8, filesTop, w-8-4*70-16, 24)
-	bx := w - 8 - 4*70
-	move(idUp, bx, filesTop, 66, 24)
-	move(idRefresh, bx+70, filesTop, 66, 24)
-	move(idPull, bx+140, filesTop, 66, 24)
-	move(idPush, bx+210, filesTop, 66, 24)
-	procMoveWindow.Call(listHWND, 8, uintptr(filesTop+30), uintptr(w-16), uintptr(filesH), 1)
-	logTop := filesTop + 30 + filesH + 8
-	procMoveWindow.Call(logHWND, 8, uintptr(logTop), uintptr(w-16), uintptr(h-logTop-8), 1)
+	procMoveWindow.Call(presetHWND, 4, uintptr(6+len(side)*32), uintptr(rail-8), 200, 1)
+	move(idSetup, 4, h-status-32*3-8, rail-8, 28)
+	move(idDoctor, 4, h-status-32*2-8, rail-8, 28)
+	move(idStop, 4, h-status-32-8, rail-8, 28)
+	move(idWipe, 4, h-status-36, rail-8, 28)
+	stageX := rail
+	stageW := w - rail - drawer
+	procMoveWindow.Call(hostHWND, uintptr(stageX), 0, uintptr(stageW), uintptr(h-status), 1)
+	if emuHWND != 0 {
+		procMoveWindow.Call(emuHWND, 0, 0, uintptr(stageW), uintptr(h-status), 1)
+	}
+	show := uintptr(0)
+	if filesOpen {
+		show = swShow
+	}
+	dx := stageX + stageW
+	for _, id := range []int{idPath, idUp, idRefresh, idPull, idPush, idList} {
+		procShowWindow.Call(findChild(hwnd, id), show)
+	}
+	if filesOpen {
+		move(idPath, dx+6, 8, drawer-12, 24)
+		move(idUp, dx+6, 36, 64, 24)
+		move(idRefresh, dx+74, 36, 64, 24)
+		move(idPull, dx+142, 36, 64, 24)
+		move(idPush, dx+210, 36, 64, 24)
+		procMoveWindow.Call(listHWND, uintptr(dx+6), 66, uintptr(drawer-12), uintptr(h-status-74), 1)
+	}
+	procMoveWindow.Call(logHWND, 0, uintptr(h-status), uintptr(w), uintptr(status), 1)
 }
 
 func findChild(parent uintptr, id int) uintptr {
@@ -371,9 +422,33 @@ func onCommand(hwnd uintptr, id int) {
 		}
 		go job("Install", func(log func(string)) error { return installAPK(f, &guiWriter{log}) })
 	case idPlay:
-		go job("Play Store", func(func(string)) error {
-			return adbShell("am", "start", "-a", "android.intent.action.MAIN", "-n", "com.android.vending/com.google.android.finsky.activities.MainActivity")
-		})
+		go keyJob("Play Store", "am", "start", "-a", "android.intent.action.MAIN", "-n", "com.android.vending/com.google.android.finsky.activities.MainActivity")
+	case idBack:
+		go keyJob("Back", "input", "keyevent", "4")
+	case idHome:
+		go keyJob("Home", "input", "keyevent", "3")
+	case idRecent:
+		go keyJob("Recents", "input", "keyevent", "187")
+	case idVolUp:
+		go keyJob("Volume", "input", "keyevent", "24")
+	case idVolDn:
+		go keyJob("Volume", "input", "keyevent", "25")
+	case idRotate:
+		go func() {
+			rotated = !rotated
+			v := "0"
+			if rotated {
+				v = "1"
+			}
+			_ = adbShell("settings", "put", "system", "accelerometer_rotation", "0")
+			_ = adbShell("settings", "put", "system", "user_rotation", v)
+		}()
+	case idFiles:
+		filesOpen = !filesOpen
+		if filesOpen {
+			go refreshDir(pathText())
+		}
+		layout(hwnd)
 	case idPlayClear:
 		if !confirm(hwnd, "Clear Play Store app data? You will need to sign in again.") {
 			return
@@ -444,6 +519,64 @@ func appendLog(s string) {
 	procSendMessageW.Call(logHWND, emSetSel, ^uintptr(0), ^uintptr(0))
 	procSendMessageW.Call(logHWND, emReplaceSel, 0, uintptr(unsafe.Pointer(text)))
 	procSendMessageW.Call(logHWND, emScrollCaret, 0, 0)
+}
+
+func keyJob(name string, args ...string) {
+	job(name, func(func(string)) error { return adbShell(args...) })
+}
+
+func dockEmulator() {
+	if hostHWND == 0 {
+		return
+	}
+	if enumCB == 0 {
+		enumCB = syscall.NewCallback(enumEmulatorWindow)
+	}
+	bestEmu = 0
+	bestArea = 0
+	procEnumWindows.Call(enumCB, 0)
+	if bestEmu == 0 {
+		return
+	}
+	emuHWND = bestEmu
+	procSetParent.Call(emuHWND, hostHWND)
+	style, _, _ := procGetWindowLongPtrW.Call(emuHWND, ^uintptr(15))
+	const caption = 0x00C00000
+	const thick = 0x00040000
+	const popup = 0x80000000
+	const child = 0x40000000
+	style &^= caption | thick | popup
+	style |= child
+	procSetWindowLongPtrW.Call(emuHWND, ^uintptr(15), style)
+	var cr rect
+	procGetClientRect.Call(hostHWND, uintptr(unsafe.Pointer(&cr)))
+	procMoveWindow.Call(emuHWND, 0, 0, uintptr(cr.Right), uintptr(cr.Bottom), 1)
+}
+
+var (
+	bestEmu  uintptr
+	bestArea int32
+)
+
+func enumEmulatorWindow(hwnd, _ uintptr) uintptr {
+	vis, _, _ := procIsWindowVisible.Call(hwnd)
+	if vis == 0 || hwnd == guiHWND {
+		return 1
+	}
+	buf := make([]uint16, 256)
+	procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	title := syscall.UTF16ToString(buf)
+	if !strings.Contains(title, "Android Emulator") && !strings.Contains(title, avdName) {
+		return 1
+	}
+	var r rect
+	procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	area := (r.Right - r.Left) * (r.Bottom - r.Top)
+	if area > bestArea {
+		bestArea = area
+		bestEmu = hwnd
+	}
+	return 1
 }
 
 func confirm(hwnd uintptr, text string) bool {

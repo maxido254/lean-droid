@@ -14,11 +14,7 @@ shortcuts, and the inspector.
 
 ## Window
 
-- **Doctor / Setup / Run / Stop / Wipe / Install APK.** The preset box is Auto, Lean, Balanced, or Gaming.
-- **Play Store.** Open Play Store, open its Android app settings, or clear Play Store data so you can sign in again.
-- **Files.** Lists a folder on the emulator (default `/sdcard`). Double-click a folder, Up, Refresh, Pull a file to the PC, Push a file into the current folder.
-
-Sign in to the Play Store inside the emulator window after the first Run, then install games.
+The Android screen sits in the middle of LeanDroid, the same way LDPlayer and BlueStacks show the phone. A bar on the left has Back, Home, Recents, volume, rotate, APK install, Play Store, Files, and Run. **Files** opens a folder browser on the right. **Setup** and **Check** are at the bottom of that bar for the first launch. There is no console.
 
 ## Quick start
 
