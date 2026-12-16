@@ -2,6 +2,7 @@ package env
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -49,5 +50,36 @@ func TestPathsLayout(t *testing.T) {
 	p := DefaultPaths()
 	if p.SDK() == "" || p.AVDConfig() == "" || p.Adb() == "" {
 		t.Error("empty paths")
+	}
+}
+
+func TestParseJavaHome(t *testing.T) {
+	out := "Property settings:\r\n    java.class.version = 61.0\r\n    java.home = C:\\Program Files\\Microsoft\\jdk-17.0.9.9-hotspot\r\n    java.io.tmpdir = C:\\tmp\r\nopenjdk version \"17.0.9\"\r\n"
+	if got := ParseJavaHome(out); got != `C:\Program Files\Microsoft\jdk-17.0.9.9-hotspot` {
+		t.Errorf("got %q", got)
+	}
+	if ParseJavaHome("no such thing") != "" {
+		t.Error("expected empty")
+	}
+}
+
+func TestEnvironReplacesBrokenJavaHome(t *testing.T) {
+	t.Setenv("JAVA_HOME", `C:\Program Files\Common Files\Oracle\Java`)
+	p := Paths{Root: t.TempDir()}
+	n := 0
+	var val string
+	for _, kv := range p.Environ("/good/jdk") {
+		if strings.HasPrefix(kv, "JAVA_HOME=") {
+			n++
+			val = kv
+		}
+	}
+	if n != 1 || val != "JAVA_HOME=/good/jdk" {
+		t.Errorf("JAVA_HOME entries=%d value=%q", n, val)
+	}
+	for _, kv := range p.Environ("") {
+		if strings.HasPrefix(kv, "JAVA_HOME=") {
+			t.Errorf("broken JAVA_HOME leaked: %s", kv)
+		}
 	}
 }

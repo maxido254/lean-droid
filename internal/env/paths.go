@@ -73,7 +73,7 @@ func Exists(path string) bool {
 // Environ returns the process environment plus the variables the Android
 // tools need, optionally pointing JAVA_HOME at javaHome.
 func (p Paths) Environ(javaHome string) []string {
-	e := os.Environ()
+	e := cleanJavaEnv(os.Environ()) // a broken user JAVA_HOME must not win
 	e = append(e,
 		"ANDROID_SDK_ROOT="+p.SDK(),
 		"ANDROID_HOME="+p.SDK(),

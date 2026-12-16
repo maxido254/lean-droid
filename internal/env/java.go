@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -35,14 +36,39 @@ func ParseJavaMajor(out string) int {
 
 func javaExe() string { return exe("java") }
 
-func javaVersion(ctx context.Context, javaPath string) int {
+var javaHomeRe = regexp.MustCompile(`(?m)^\s*java\.home = (.+?)\s*$`)
+
+// ParseJavaHome extracts java.home from `java -XshowSettings:properties -version`
+// output. This is the real JDK folder even when java was started through a
+// shim (e.g. Oracle's ...\Common Files\Oracle\Java\javapath\java.exe).
+func ParseJavaHome(out string) string {
+	if m := javaHomeRe.FindStringSubmatch(strings.ReplaceAll(out, "\r", "")); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// probeJava runs java and returns its major version and real home folder.
+func probeJava(ctx context.Context, javaPath string) (int, string) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	out, err := Output(ctx, os.Environ(), javaPath, "-version")
+	out, err := Output(ctx, cleanJavaEnv(os.Environ()), javaPath, "-XshowSettings:properties", "-version")
 	if err != nil && out == "" {
-		return 0
+		return 0, ""
 	}
-	return ParseJavaMajor(out)
+	return ParseJavaMajor(out), ParseJavaHome(out)
+}
+
+// cleanJavaEnv drops any JAVA_HOME so a broken one cannot affect java itself.
+func cleanJavaEnv(environ []string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		if k, _, _ := strings.Cut(kv, "="); strings.EqualFold(k, "JAVA_HOME") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
 }
 
 // FindJava returns a JAVA_HOME with Java >= MinJava, or "" if none is found.
@@ -73,8 +99,16 @@ func (p Paths) FindJava(ctx context.Context) string {
 			continue
 		}
 		seen[c] = true
-		if javaVersion(ctx, c) >= MinJava {
-			return filepath.Dir(filepath.Dir(c))
+		major, home := probeJava(ctx, c)
+		if major < MinJava {
+			continue
+		}
+		if home == "" {
+			home = filepath.Dir(filepath.Dir(c))
+		}
+		// Only trust a folder that really contains bin/java.
+		if Exists(filepath.Join(home, "bin", javaExe())) {
+			return home
 		}
 	}
 	return ""
