@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="LeanDroid" Language="1033" Version="$(var.Version)"
+           Manufacturer="LeanDroid" UpgradeCode="6F3A2C71-5B0E-4D9A-9C1F-3E8A7D2B4C10">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
+             Description="LeanDroid - play Android games on Windows" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of LeanDroid is already installed." />
+    <Media Id="1" Cabinet="leandroid.cab" EmbedCab="yes" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="LeanDroid">
+          <Component Id="MainExe" Guid="B7B74A8D-1B34-4B09-8952-31CBCD6B4564" Win64="yes">
+            <File Id="LeanDroidExe" Name="LeanDroid.exe" Source="LeanDroid.exe" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="AppMenuDir" Name="LeanDroid">
+          <Component Id="MenuShortcut" Guid="77C98146-143D-4763-933B-7FB25CAC16F6">
+            <Shortcut Id="MenuLink" Name="LeanDroid" Description="Play Android games on Windows"
+                      Target="[INSTALLDIR]LeanDroid.exe" WorkingDirectory="INSTALLDIR" />
+            <RemoveFolder Id="RemoveAppMenuDir" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\LeanDroid" Name="MenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="DesktopFolder">
+        <Component Id="DesktopShortcut" Guid="13B79554-40A2-471C-B4DD-BFCDDEA00F86">
+          <Shortcut Id="DesktopLink" Name="LeanDroid" Description="Play Android games on Windows"
+                    Target="[INSTALLDIR]LeanDroid.exe" WorkingDirectory="INSTALLDIR" />
+          <RegistryValue Root="HKCU" Key="Software\LeanDroid" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Title="LeanDroid" Level="1">
+      <ComponentRef Id="MainExe" />
+      <ComponentRef Id="MenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Product>
+</Wix>

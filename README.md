@@ -12,7 +12,7 @@ inspector.
 
 ## Quick start
 
-1. Download `LeanDroid.exe` from **Releases** and double-click it (no install, no unzip).
+1. Download `LeanDroid.msi` from **Releases** and run it (installs to Program Files with Start Menu and Desktop shortcuts; uninstall from Windows Settings > Apps). A portable `LeanDroid.exe` is published next to it if you prefer no installer.
 2. Turn on virtualization in BIOS (SVM / VT-x) and enable **Windows Hypervisor Platform**
    in Windows Features (then restart).
 3. In the app: **Start setup** (one-time, about 2-3 GB), then **Start Android**.
@@ -53,7 +53,7 @@ The old `-Action Run -Preset Gaming` style still works.
 ## Where things live
 
 Everything is under `%LOCALAPPDATA%\LeanDroid` (Java, Android SDK, the virtual device,
-`emulator.log`). To uninstall, delete that folder and the exe.
+`emulator.log`). Uninstalling the MSI removes the program but keeps this data folder (your games and Android install, several GB); delete `%LOCALAPPDATA%\LeanDroid` yourself to remove it.
 
 ## Build from source
 
@@ -65,7 +65,7 @@ GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=1.0
 ```
 
 Push to GitHub and the included workflow tests on Linux and Windows and builds
-`LeanDroid.exe`; tag `v2.0.0` to publish it as a Release.
+`LeanDroid.msi` and `LeanDroid.exe`; tag `v2.1.0` to publish it as a Release.
 
 ## Limits
 

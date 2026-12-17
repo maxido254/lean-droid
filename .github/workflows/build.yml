@@ -46,10 +46,20 @@ jobs:
           go build -trimpath -ldflags "-s -w -X main.version=$VER" -o LeanDroid.exe .
           sha256sum LeanDroid.exe | tee LeanDroid.exe.sha256
 
+      - name: Build MSI installer
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q wixl
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then MSIVER="${GITHUB_REF_NAME#v}"; else MSIVER="2.1.${GITHUB_RUN_NUMBER}"; fi
+          installer/build-msi.sh "$MSIVER"
+          sha256sum LeanDroid.msi | tee LeanDroid.msi.sha256
+
       - uses: actions/upload-artifact@v4
         with:
           name: LeanDroid
           path: |
+            LeanDroid.msi
+            LeanDroid.msi.sha256
             LeanDroid.exe
             LeanDroid.exe.sha256
 
@@ -58,6 +68,31 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            LeanDroid.msi
+            LeanDroid.msi.sha256
             LeanDroid.exe
             LeanDroid.exe.sha256
           generate_release_notes: true
+
+  test-installer:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LeanDroid
+      - name: Install, run, uninstall
+        shell: pwsh
+        run: |
+          $msi = Join-Path $PWD 'LeanDroid.msi'
+          $p = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/l*v', 'install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 80; throw "install failed: $($p.ExitCode)" }
+          $exe = Join-Path $env:ProgramFiles 'LeanDroid\LeanDroid.exe'
+          if (-not (Test-Path $exe)) { throw "exe not installed at $exe" }
+          & $exe version
+          $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\LeanDroid\LeanDroid.lnk'
+          if (-not (Test-Path $lnk)) { throw "Start Menu shortcut missing: $lnk" }
+          $p = Start-Process msiexec.exe -ArgumentList '/x', "`"$msi`"", '/qn', '/l*v', 'uninstall.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content uninstall.log -Tail 80; throw "uninstall failed: $($p.ExitCode)" }
+          if (Test-Path $exe) { throw "exe still present after uninstall" }
+          Write-Host "MSI install/run/uninstall OK"
