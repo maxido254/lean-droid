@@ -83,6 +83,16 @@ func (s *Server) Handler() http.Handler {
 	api("uninstall", s.act(func(ctx context.Context, q request) error { return s.App.Uninstall(ctx, q.Package) }))
 	api("store", s.act(func(ctx context.Context, q request) error { return s.App.OpenStore(ctx, q.Package, q.Query) }))
 	api("inspect", s.inspectPkg)
+	api("diagnostics", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+		defer cancel()
+		path, err := s.App.Diagnostics(ctx, host.DesktopDir(), s.Version)
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"path": path})
+	})
 	api("quit", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, ok)
 		go s.Shutdown()

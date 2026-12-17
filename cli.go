@@ -34,6 +34,7 @@ Usage:
   LeanDroid inspect --package NAME [--json]  same, for a game installed in Android
   LeanDroid stop                    shut Android down
   LeanDroid wipe [--yes]            factory-reset the virtual device
+  LeanDroid diagnostics             save a zip of logs on your Desktop (send it when asking for help)
   LeanDroid menu                    simple text menu
   LeanDroid version
 `
@@ -91,6 +92,11 @@ func run(args []string) int {
 		yes := fs.Bool("yes", false, "skip the confirmation")
 		if _, err = parseInterspersed(fs, args); err == nil {
 			err = cmdWipe(ctx, a, *yes, bufio.NewReader(os.Stdin))
+		}
+	case "diagnostics":
+		var path string
+		if path, err = a.Diagnostics(ctx, host.DesktopDir(), version); err == nil {
+			ui.Okf("Saved %s", path)
 		}
 	case "version":
 		fmt.Println("LeanDroid", version)

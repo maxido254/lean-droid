@@ -312,12 +312,24 @@ function updateSystem() {
     el("button", { class: "btn", disabled: busy, onclick: () => startJob("setup") }, installed() ? "Repair / update install" : "Run setup"),
     el("button", { class: "btn danger", disabled: busy || !installed(), onclick: async () => {
       if (await confirmBox("Reset the virtual device?", "This deletes ALL games and data inside Android. The Play Store sign-in is removed too.", "Delete everything", true)) startJob("wipe");
-    } }, "Reset device")));
+    } }, "Reset device"),
+    el("button", { class: "btn", onclick: saveDiagnostics, title: "Saves a zip on your Desktop with logs to send for help" }, "Save diagnostics to Desktop")));
   $("#sysAbout").replaceChildren(el("h3", {}, "About"), el("div", { class: "kv" },
     el("span", {}, "Version"), el("b", {}, state ? state.version : ""),
     el("span", {}, "Files live in"), el("b", {}, state ? state.root : ""),
     el("span", {}, "Auto profile"), el("b", {}, state ? state.auto : ""),
     el("span", {}, "Remove LeanDroid"), el("b", {}, "Delete that folder.")));
+}
+
+async function saveDiagnostics() {
+  toast("Collecting diagnostics… (keep Android running if the problem just happened)");
+  try {
+    const r = await api("diagnostics", {});
+    modal((card, close) => card.append(el("h3", {}, "Diagnostics saved"),
+      el("div", { class: "empty", style: "padding:6px 0;text-align:left;word-break:break-all" }, r.path),
+      el("p", { style: "color:var(--dim);line-height:1.5" }, "Send this zip when asking for help. It includes Android's system log, which can contain app names and device details."),
+      el("div", { class: "actions" }, el("button", { class: "btn primary", onclick: () => close() }, "OK"))));
+  } catch (e) { fail(e); }
 }
 
 // ---- boot -----------------------------------------------------------------
