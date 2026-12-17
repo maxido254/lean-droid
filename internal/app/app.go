@@ -275,6 +275,7 @@ func (a *App) RunWith(ctx context.Context, presetName, gpu string, wait bool) er
 			for _, s := range []string{"window_animation_scale", "transition_animation_scale", "animator_duration_scale"} {
 				adb.Run(ctx, "shell", "settings", "put", "global", s, "0")
 			}
+			applyLandscape(ctx, adb)
 			ui.Okf("Ready.")
 			return nil
 		}
