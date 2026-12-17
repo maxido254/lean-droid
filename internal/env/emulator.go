@@ -2,8 +2,11 @@ package env
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,6 +42,10 @@ func EmulatorArgs(gpu string) []string {
 		"-avd", AVDName,
 		"-feature", feature,
 		"-gpu", mode,
+		// No quick-boot snapshot: saving 5 GB of RAM on every close made the
+		// window look frozen for a minute or more. Games and data live on the
+		// data partition and are unaffected; Android just cold-boots each time.
+		"-no-snapshot",
 		"-no-boot-anim", "-netfast", "-netspeed", "full", "-netdelay", "none",
 	}
 }
@@ -58,6 +65,7 @@ func (p Paths) StartEmulator(javaHome, gpu string) (*exec.Cmd, <-chan struct{}, 
 		log.Close()
 		return nil, nil, err
 	}
+	os.WriteFile(p.PIDFile(), []byte(strconv.Itoa(cmd.Process.Pid)), 0o644)
 	exited := make(chan struct{})
 	go func() {
 		cmd.Wait()
@@ -95,4 +103,23 @@ func (p Paths) AccelCheck(ctx context.Context) (msg string, ok bool) {
 		keep = append(keep, l)
 	}
 	return strings.Join(keep, " "), err == nil
+}
+
+// PIDFile records the process id of the emulator LeanDroid last started.
+func (p Paths) PIDFile() string { return filepath.Join(p.Root, "emulator.pid") }
+
+// ForceKill ends the emulator LeanDroid started, and everything it spawned,
+// when a normal shutdown does not work. It only touches a process that is
+// still an emulator, so a recycled process id cannot hit something else.
+func (p Paths) ForceKill() error {
+	b, err := os.ReadFile(p.PIDFile())
+	if err != nil {
+		return err
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 {
+		return fmt.Errorf("bad pid file")
+	}
+	defer os.Remove(p.PIDFile())
+	return killEmulatorTree(pid)
 }

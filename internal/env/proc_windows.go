@@ -4,6 +4,7 @@ package env
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -44,4 +45,17 @@ func detach(cmd *exec.Cmd) {
 		HideWindow:    true,
 		CreationFlags: createNoWindow | syscall.CREATE_NEW_PROCESS_GROUP,
 	}
+}
+
+// killEmulatorTree force-kills pid and its children, but only while pid is
+// still emulator.exe (taskkill applies both filters).
+func killEmulatorTree(pid int) error {
+	cmd := exec.Command("taskkill", "/F", "/T",
+		"/FI", fmt.Sprintf("PID eq %d", pid), "/FI", "IMAGENAME eq emulator.exe")
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("taskkill: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
 }

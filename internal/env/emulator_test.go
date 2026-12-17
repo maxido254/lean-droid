@@ -34,3 +34,17 @@ func TestEmulatorArgsGLESHidesVulkan(t *testing.T) {
 		}
 	}
 }
+
+func TestEmulatorArgsNeverSaveSnapshots(t *testing.T) {
+	for _, g := range []string{GPUHost, GPUGLES, GPUAngle, GPUSoftware} {
+		found := false
+		for _, a := range EmulatorArgs(g) {
+			if a == "-no-snapshot" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: missing -no-snapshot (slow, 'frozen' shutdown)", g)
+		}
+	}
+}

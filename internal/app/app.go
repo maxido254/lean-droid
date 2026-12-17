@@ -316,10 +316,22 @@ func (a *App) Stop(ctx context.Context) error {
 		return nil
 	}
 	if err := adb.Kill(ctx); err != nil {
-		return err
+		ui.Warnf("Asking Android to shut down did not work (%v).", err)
+	} else if adb.WaitGone(ctx, 25*time.Second) {
+		ui.Okf("Stopped.")
+		return nil
+	} else {
+		ui.Warnf("Android did not shut down in time.")
 	}
-	adb.WaitGone(ctx, 20*time.Second)
-	ui.Okf("Stopped.")
+	// The emulator is stuck: end it and everything it started.
+	ui.Infof("Forcing the emulator to close...")
+	if err := a.Paths.ForceKill(); err != nil {
+		return fmt.Errorf("could not force the emulator to close: %w. Close its window or end emulator.exe in Task Manager", err)
+	}
+	if !adb.WaitGone(ctx, 15*time.Second) {
+		return errors.New("the emulator is still running. End emulator.exe in Task Manager")
+	}
+	ui.Okf("Stopped (forced).")
 	return nil
 }
 

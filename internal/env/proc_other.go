@@ -15,3 +15,5 @@ func toolCommand(ctx context.Context, program string, args []string) (*exec.Cmd,
 func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
 
 func hideWindow(cmd *exec.Cmd) {}
+
+func killEmulatorTree(pid int) error { return syscall.Kill(-pid, syscall.SIGKILL) }
