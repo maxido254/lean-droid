@@ -29,6 +29,7 @@ Usage:
   LeanDroid setup [--recreate]      one-time install (Java, Android SDK, virtual device)
   LeanDroid run [--preset P] [--gpu G]  start Android; P = auto | lean | balanced | gaming; G = auto | host | angle | software
   LeanDroid install FILE            install .apk / .xapk / .apks / .apkm
+  LeanDroid sync                    copy pictures, downloads etc. both ways between Android and the Desktop\LeanDroid folder
   LeanDroid inspect FILE... [--json]        what does this game need?
   LeanDroid inspect --package NAME [--json]  same, for a game installed in Android
   LeanDroid stop                    shut Android down
@@ -75,6 +76,11 @@ func run(args []string) int {
 			} else {
 				err = a.Install(ctx, pos[0])
 			}
+		}
+	case "sync":
+		var res app.SyncResult
+		if res, err = a.Sync(ctx); err == nil {
+			ui.Okf("Synced %s: %d file(s) from Android, %d to Android.", app.SyncDir(), res.Pulled, res.Pushed)
 		}
 	case "inspect":
 		err = cmdInspect(ctx, a, args)
@@ -145,6 +151,8 @@ func cmdGUI(ctx context.Context, a *app.App, args []string) error {
 		}
 		host.HideOwnConsole()
 	}
+	// Keep Desktop\LeanDroid in step with Android's pictures, downloads etc.
+	go a.SyncLoop(ctx)
 	return s.Serve(ctx)
 }
 
