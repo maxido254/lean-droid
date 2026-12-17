@@ -18,12 +18,15 @@ type Preset struct {
 }
 
 // Names lists the selectable presets.
-var Names = []string{"auto", "lean", "balanced", "gaming"}
+var Names = []string{"auto", "lean", "balanced", "gaming", "smooth"}
 
 var fixed = map[string]Preset{
 	"lean":     {"Lean", 3072, 3, 1280, 720, 240},
 	"balanced": {"Balanced", 4096, 4, 1600, 900, 280},
 	"gaming":   {"Gaming", 5120, 5, 1920, 1080, 320},
+	// Plenty of RAM (some games refuse to start with less than ~4 GB) but a
+	// small screen, so software rendering ("Safe" graphics) stays playable.
+	"smooth": {"Smooth 720p", 5120, 4, 1280, 720, 240},
 }
 
 // Resolve returns the named preset. "auto" is sized to the host.

@@ -47,3 +47,15 @@ func TestAVDSettings(t *testing.T) {
 }
 
 func Lean() Preset { p, _ := Resolve("lean", 0, 0); return p }
+
+func TestSmoothHasRAMOfGamingButSmallScreen(t *testing.T) {
+	sm, err := Resolve("smooth", 16384, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _ := Resolve("gaming", 16384, 8)
+	l, _ := Resolve("lean", 16384, 8)
+	if sm.RAMMB < g.RAMMB || sm.W != l.W || sm.H != l.H {
+		t.Errorf("smooth = %+v", sm)
+	}
+}
