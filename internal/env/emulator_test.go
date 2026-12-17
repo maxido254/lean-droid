@@ -22,3 +22,15 @@ func TestEmulatorArgsGPUModes(t *testing.T) {
 		t.Errorf("software args = %v", a)
 	}
 }
+
+func TestEmulatorArgsGLESHidesVulkan(t *testing.T) {
+	a := EmulatorArgs(GPUGLES)
+	if !hasPair(a, "-gpu", "host") || !hasPair(a, "-feature", "WindowsHypervisorPlatform,-Vulkan") {
+		t.Errorf("gles args = %v", a)
+	}
+	for _, x := range a {
+		if x == "WindowsHypervisorPlatform,Vulkan" {
+			t.Error("gles mode must not enable Vulkan")
+		}
+	}
+}

@@ -10,10 +10,14 @@ import (
 
 // GPU modes. "host" passes the graphics card straight through (fastest, but
 // some AMD/Intel integrated GPU drivers crash apps or show a black screen).
+// "gles" is "host" with Vulkan hidden from apps, so games that offer both
+// Vulkan and OpenGL ES use OpenGL ES; this fixes games that crash inside their
+// own Vulkan code (e.g. Payback 3 aborts in AGAPI_FindMemoryType).
 // "angle" renders through Direct3D, which is slower but works on far more
 // drivers. "software" renders on the CPU: slowest, but always works.
 const (
 	GPUHost     = "host"
+	GPUGLES     = "gles"
 	GPUAngle    = "angle"
 	GPUSoftware = "software"
 )
@@ -26,6 +30,8 @@ func EmulatorArgs(gpu string) []string {
 		mode = "angle_indirect"
 	case GPUSoftware:
 		mode = "swangle_indirect"
+	case GPUGLES:
+		feature += ",-Vulkan"
 	default:
 		feature += ",Vulkan"
 	}

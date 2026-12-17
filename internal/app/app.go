@@ -224,7 +224,7 @@ func (a *App) Run(ctx context.Context, presetName string, wait bool) error {
 }
 
 // RunWith applies a preset and starts the emulator. gpu is "auto", "host",
-// "angle" or "software" (see env.GPUHost). With "auto" and wait, a start-up
+// "gles", "angle" or "software" (see env.GPUHost). With "auto" and wait, a start-up
 // that crashes is retried with the next more compatible graphics mode.
 // With wait it blocks until Android has booted and then trims UI animations.
 func (a *App) RunWith(ctx context.Context, presetName, gpu string, wait bool) error {
@@ -299,10 +299,10 @@ func gpuModes(gpu string) ([]string, error) {
 	switch strings.ToLower(strings.TrimSpace(gpu)) {
 	case "", "auto":
 		return []string{env.GPUHost, env.GPUAngle, env.GPUSoftware}, nil
-	case env.GPUHost, env.GPUAngle, env.GPUSoftware:
+	case env.GPUHost, env.GPUGLES, env.GPUAngle, env.GPUSoftware:
 		return []string{strings.ToLower(strings.TrimSpace(gpu))}, nil
 	}
-	return nil, fmt.Errorf("unknown graphics mode %q (choose: auto, host, angle, software)", gpu)
+	return nil, fmt.Errorf("unknown graphics mode %q (choose: auto, host, gles, angle, software)", gpu)
 }
 
 // Stop shuts the emulator down.

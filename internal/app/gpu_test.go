@@ -14,3 +14,16 @@ func TestGPUModes(t *testing.T) {
 		t.Error("unknown mode accepted")
 	}
 }
+
+func TestGPUModesGLES(t *testing.T) {
+	one, err := gpuModes("GLES")
+	if err != nil || len(one) != 1 || one[0] != "gles" {
+		t.Errorf("gles = %v, %v", one, err)
+	}
+	auto, _ := gpuModes("auto")
+	for _, m := range auto {
+		if m == "gles" {
+			t.Error("auto must not silently disable Vulkan")
+		}
+	}
+}
