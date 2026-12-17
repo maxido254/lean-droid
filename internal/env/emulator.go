@@ -14,8 +14,8 @@ import (
 // GPU modes. "host" passes the graphics card straight through (fastest, but
 // some AMD/Intel integrated GPU drivers crash apps or show a black screen).
 // "gles" is "host" with Vulkan hidden from apps, so games that offer both
-// Vulkan and OpenGL ES use OpenGL ES; this fixes games that crash inside their
-// own Vulkan code (e.g. Payback 3 aborts in AGAPI_FindMemoryType).
+// Vulkan and OpenGL ES use OpenGL ES. Games that REQUIRE Vulkan then refuse to
+// run ("this device's hardware can't play ..."); use "software" for those.
 // "angle" renders through Direct3D, which is slower but works on far more
 // drivers. "software" renders on the CPU: slowest, but always works.
 const (
@@ -32,7 +32,11 @@ func EmulatorArgs(gpu string) []string {
 	case GPUAngle:
 		mode = "angle_indirect"
 	case GPUSoftware:
+		// Vulkan stays on: SwiftShader provides it on the CPU, with every
+		// memory type a game may ask for. Games that require Vulkan (and crash
+		// on a host GPU whose memory types gfxstream cannot map) need this.
 		mode = "swangle_indirect"
+		feature += ",Vulkan"
 	case GPUGLES:
 		feature += ",-Vulkan"
 	default:

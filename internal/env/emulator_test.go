@@ -18,7 +18,7 @@ func TestEmulatorArgsGPUModes(t *testing.T) {
 	if a := EmulatorArgs(GPUAngle); !hasPair(a, "-gpu", "angle_indirect") || !hasPair(a, "-feature", "WindowsHypervisorPlatform") {
 		t.Errorf("angle args = %v", a)
 	}
-	if a := EmulatorArgs(GPUSoftware); !hasPair(a, "-gpu", "swangle_indirect") {
+	if a := EmulatorArgs(GPUSoftware); !hasPair(a, "-gpu", "swangle_indirect") || !hasPair(a, "-feature", "WindowsHypervisorPlatform,Vulkan") {
 		t.Errorf("software args = %v", a)
 	}
 }
